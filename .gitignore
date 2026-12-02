@@ -1,0 +1,6 @@
+# Dataset is downloaded at runtime from OpenML; do not commit it.
+data/
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/

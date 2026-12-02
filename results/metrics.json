@@ -1,0 +1,145 @@
+{
+  "data": {
+    "rows_after_dedup": 275663,
+    "frauds_after_dedup": 473,
+    "test_rows": 55133,
+    "test_frauds": 94
+  },
+  "validation": {
+    "Logistic regression": {
+      "pr_auc": 0.7239,
+      "roc_auc": 0.9636
+    },
+    "Logistic regression (balanced)": {
+      "pr_auc": 0.6762,
+      "roc_auc": 0.9619
+    },
+    "LightGBM": {
+      "pr_auc": 0.8398,
+      "roc_auc": 0.9743
+    }
+  },
+  "test": {
+    "Logistic regression": {
+      "PR-AUC": 0.6988,
+      "PR-AUC 95% CI": "[0.606, 0.791]",
+      "ROC-AUC": 0.9733,
+      "ROC-AUC 95% CI": "[0.955, 0.989]"
+    },
+    "LightGBM": {
+      "PR-AUC": 0.8242,
+      "PR-AUC 95% CI": "[0.749, 0.888]",
+      "ROC-AUC": 0.9816,
+      "ROC-AUC 95% CI": "[0.967, 0.993]"
+    }
+  },
+  "test_pr_auc_diff_lgbm_vs_logreg": {
+    "diff": 0.1254,
+    "ci_95": "[0.058, 0.200]"
+  },
+  "lightgbm_trees": 311,
+  "cost_analysis": {
+    "review_cost": 5.0,
+    "tuned_threshold": 0.0051,
+    "policies": {
+      "Flag nothing": {
+        "validation total cost": 14438.64,
+        "alerts": 0.0,
+        "frauds_caught": 0.0,
+        "frauds_missed": 94.0,
+        "false_alarms": 0.0,
+        "review_cost": 0.0,
+        "missed_fraud_loss": 10358.48,
+        "total_cost": 10358.48,
+        "share of fraud amount stopped": 0.0,
+        "cost vs default": 7276.04
+      },
+      "Default threshold 0.5": {
+        "validation total cost": 5949.49,
+        "alerts": 71.0,
+        "frauds_caught": 67.0,
+        "frauds_missed": 27.0,
+        "false_alarms": 4.0,
+        "review_cost": 355.0,
+        "missed_fraud_loss": 2727.44,
+        "total_cost": 3082.44,
+        "share of fraud amount stopped": 0.7367,
+        "cost vs default": 0.0
+      },
+      "Tuned threshold 0.0051": {
+        "validation total cost": 3696.18,
+        "alerts": 253.0,
+        "frauds_caught": 81.0,
+        "frauds_missed": 13.0,
+        "false_alarms": 172.0,
+        "review_cost": 1265.0,
+        "missed_fraud_loss": 2682.91,
+        "total_cost": 3947.91,
+        "share of fraud amount stopped": 0.741,
+        "cost vs default": 865.47
+      },
+      "Amount-aware rule": {
+        "validation total cost": 4320.73,
+        "alerts": 99.0,
+        "frauds_caught": 41.0,
+        "frauds_missed": 53.0,
+        "false_alarms": 58.0,
+        "review_cost": 495.0,
+        "missed_fraud_loss": 2754.49,
+        "total_cost": 3249.49,
+        "share of fraud amount stopped": 0.7341,
+        "cost vs default": 167.05
+      }
+    },
+    "cost_vs_default_ci": {
+      "Flag nothing": "[3,601, 11,630]",
+      "Default threshold 0.5": "[0, 0]",
+      "Tuned threshold 0.0051": "[726, 1,002]",
+      "Amount-aware rule": "[79, 250]"
+    },
+    "sensitivity": {
+      "1": {
+        "tuned threshold": 0.0012,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 2798.44,
+        "Tuned threshold": 2891.11,
+        "Amount-aware rule": 2278.18
+      },
+      "2": {
+        "tuned threshold": 0.0012,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 2869.44,
+        "Tuned threshold": 3828.11,
+        "Amount-aware rule": 3077.16
+      },
+      "5": {
+        "tuned threshold": 0.0051,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 3082.44,
+        "Tuned threshold": 3947.91,
+        "Amount-aware rule": 3249.49
+      },
+      "10": {
+        "tuned threshold": 0.0377,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 3437.44,
+        "Tuned threshold": 3741.37,
+        "Amount-aware rule": 3478.07
+      },
+      "25": {
+        "tuned threshold": 0.1771,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 4502.44,
+        "Tuned threshold": 4769.37,
+        "Amount-aware rule": 4038.29
+      },
+      "50": {
+        "tuned threshold": 0.3081,
+        "Flag nothing": 10358.48,
+        "Default threshold 0.5": 6277.44,
+        "Tuned threshold": 6624.76,
+        "Amount-aware rule": 4762.74
+      }
+    }
+  }
+}
