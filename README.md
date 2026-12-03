@@ -8,6 +8,7 @@ Key results:
 
 - LightGBM raised test PR-AUC from 0.70 (logistic regression) to 0.82; the paired bootstrap 95% CI for the gain is 0.06 to 0.20.
 - At a review cost of 5 per alert, the default 0.5 threshold cut total test cost (review fees plus missed fraud) by 70%, from 10,358 to 3,082. A threshold tuned on validation did worse on test.
+- The model's probabilities were already close to calibrated, and Platt or isotonic calibration did not improve alert decisions. On a larger out-of-fold sample (220,530 transactions, 379 frauds), flagging a transaction when probability × amount ≥ review cost cut cost by a further 33% against the 0.5 threshold (95% CI 6% to 67%); its loss on the 94-fraud test set is consistent with chance.
 - If a new model is meant to replace a legacy rule that blocks 58.6% of fraud, judging it only on approved transactions understates its recall by 15 percentage points (74% vs. a true 89%).
 - Checking a random 5% of blocked transactions and weighting them by 1/0.05 brings that bias down to 0.3 points. Retraining on approved transactions alone lowers PR-AUC by 3.9 points.
 
@@ -42,8 +43,36 @@ Main findings:
 1. Accuracy is not informative here. Predicting "never fraud" is 99.83% accurate. PR-AUC separates the models much more clearly than ROC-AUC.
 2. Gradient boosting beats logistic regression on PR-AUC (0.824 vs 0.699; paired bootstrap lift +0.125, 95% CI [0.058, 0.200]), mainly by keeping precision high up to about 80% recall.
 3. Class weighting did not help the logistic regression (validation PR-AUC fell from 0.72 to 0.68) and distorted its calibration.
-4. At a review cost of 5, cost-based refinements did not carry over from validation to test. Both the tuned threshold and the amount-aware rule beat the default 0.5 threshold on validation but lost to it on test; with fewer than 100 frauds per set, a single large fraud can flip the ranking. No policy wins at every review cost: the amount-aware rule is cheapest at review costs of 1, 25 and 50, and the default threshold at 2 to 10. One possible reason is that the model may underestimate probabilities in the middle of the score range, but the (0.1, 0.5] band holds only 16 transactions, so this is a hypothesis to test with calibration, not a finding.
+4. At a review cost of 5, cost-based refinements did not carry over from validation to test. Both the tuned threshold and the amount-aware rule beat the default 0.5 threshold on validation but lost to it on test; with fewer than 100 frauds per set, a single large fraud can flip the ranking. No policy wins at every review cost: the amount-aware rule is cheapest at review costs of 1, 25 and 50, and the default threshold at 2 to 10. The calibration check below tested whether miscalibrated probabilities explain this; they do not, and a larger out-of-fold sample reverses the ranking.
 5. Most of the remaining loss comes from a few large frauds the model scores as almost certainly legitimate. No threshold fixes that; it needs more informative data (card history, merchant, device).
+
+### Calibration and a larger-sample check
+
+Script: [`scripts/calibration.py`](scripts/calibration.py) (about one minute; reproduces Part 1's test PR-AUC of 0.824 and default-threshold cost of 3,082 before running). Results: [`results/calibration_metrics.json`](results/calibration_metrics.json).
+
+The amount-aware rule is only cost-optimal if `p` is a true probability, so the first question was whether LightGBM's scores are calibrated. Two calibrators, Platt scaling (a logistic regression on the log-odds, 2 parameters) and isotonic regression, were each fitted two ways: on the validation set (95 frauds), and on 5-fold out-of-fold scores from train + validation (379 frauds). None of them touched the test set.
+
+| Test set | Brier | Log loss | Mean predicted vs observed fraud rate | PR-AUC |
+|---|---|---|---|---|
+| Uncalibrated | 0.00049 | 0.00299 | 0.145% vs 0.170% | 0.824 |
+| Platt (out-of-fold fit) | 0.00049 | 0.00293 | 0.152% vs 0.170% | 0.824 |
+| Isotonic (out-of-fold fit) | 0.00048 | 0.00292 | 0.160% vs 0.170% | 0.803 |
+
+![Reliability on the test set](reports/figures/calibration_reliability.png)
+
+1. The raw scores are close to calibrated. They understate risk in the middle of the range (score band 0.1–0.5: mean prediction 0.26, observed 8 frauds in 20 transactions), and calibration lowers log loss by about 2%. Isotonic regression lowers PR-AUC because it turns scores into steps with ties.
+2. Calibration did not rescue the amount-aware rule on the test set. At review cost 5 it raised the rule's cost from 3,249 to between 3,349 and 3,449, still above the 3,082 of the default threshold.
+3. The test-set loss is a small-sample effect. At review cost 5, the amount-aware rule dropped 28 alerts on tiny transactions (26 frauds worth 27 in total) and added 56 alerts on larger ones (median amount 2,040). The model expected those 56 to contain about 1.7 frauds worth about 1,515; they contained none, which happens about 18% of the time under a Poisson approximation.
+4. On a larger sample the ranking reverses. On the out-of-fold scores of train + validation (220,530 transactions, 379 frauds), the amount-aware rule with raw probabilities beats the default 0.5 threshold at every review cost tested:
+
+| Review cost | Default 0.5 | Amount-aware rule | Difference (95% CI) |
+|---|---|---|---|
+| 1 | 14,974 | 5,765 | −61.5% (−9,209; −15,756 to −3,762) |
+| 5 | 16,214 | 10,905 | −32.7% (−5,309; −10,862 to −1,034) |
+| 10 | 17,764 | 11,829 | −33.4% (−5,935; −11,527 to −1,627) |
+| 50 | 30,164 | 20,122 | −33.3% (−10,042; −13,112 to −7,620) |
+
+The rule has no parameter tuned on data, so this check cannot overfit a threshold. One caveat: the number of trees was chosen on the validation set, which is part of this sample. The practical conclusion is that the amount-aware rule is the better default policy, and that a test set with 94 frauds is too small to rank alert policies whose costs differ by a few hundred units.
 
 ### Data
 
@@ -76,7 +105,7 @@ The notebook downloads the data from OpenML on first run; it is not stored in th
 
 ### Part 1 conclusions
 
-Unweighted LightGBM is the stronger model here, lifting test PR-AUC from 0.699 to 0.824 (paired bootstrap difference +0.125, 95% CI 0.058–0.200) while keeping scores interpretable as probabilities (`class_weight="balanced"` lowered logistic-regression validation PR-AUC from 0.724 to 0.676 and distorted calibration). At the baseline review cost of 5, neither the validation-tuned threshold (0.0051) nor the amount-aware rule beat the default 0.5 threshold on the test set. Across the sensitivity grid, default 0.5 is cheapest for intermediate review costs (2–10), while the amount-aware rule wins at the extremes (1, 25, and 50). With fewer than 100 frauds in validation, finer threshold search mainly overfits; trying probability calibration and adding richer features are more plausible ways to improve decisions than tuning static cut-offs on the same scores.
+Unweighted LightGBM is the stronger model here, lifting test PR-AUC from 0.699 to 0.824 (paired bootstrap difference +0.125, 95% CI 0.058–0.200) while keeping scores interpretable as probabilities (`class_weight="balanced"` lowered logistic-regression validation PR-AUC from 0.724 to 0.676 and distorted calibration). At the baseline review cost of 5, neither the validation-tuned threshold (0.0051) nor the amount-aware rule beat the default 0.5 threshold on the test set. Across the sensitivity grid, default 0.5 is cheapest for intermediate review costs (2–10), while the amount-aware rule wins at the extremes (1, 25, and 50). With fewer than 100 frauds in validation, finer threshold search mainly overfits. The calibration check then showed that the scores are already close to calibrated and that, on 379 out-of-fold frauds, the amount-aware rule beats the default threshold at every review cost (−33% at review cost 5), so it is the recommended policy; richer features (card history, merchant, device) remain the main way to catch the large frauds the model misses.
 
 Cost analysis also highlights a blind spot in pure PR-AUC. PR-AUC weighs every detected or missed fraud equally by count, whereas financial exposure is governed by right-tailed transaction amounts. Under the default 0.5 threshold, just four missed frauds scored between 0.0001 and 0.0021 account for 85% of total missed loss. Moving such a model to production would still require three things missing from this benchmark: pricing customer friction and churn alongside direct review cost, using chronological (out-of-time) splits to measure adversarial drift, and adding behavioural features such as card history, merchant, and device signals.
 
