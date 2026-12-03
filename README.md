@@ -8,7 +8,7 @@ Key results:
 
 - LightGBM raised test PR-AUC from 0.70 (logistic regression) to 0.82; the paired bootstrap 95% CI for the gain is 0.06 to 0.20.
 - At a review cost of 5 per alert, the default 0.5 threshold cut total test cost (review fees plus missed fraud) by 70%, from 10,358 to 3,082. A threshold tuned on validation did worse on test.
-- The model's probabilities were already close to calibrated, and Platt or isotonic calibration did not improve alert decisions. On a larger out-of-fold sample (220,530 transactions, 379 frauds), flagging a transaction when probability × amount ≥ review cost cut cost by a further 33% against the 0.5 threshold (95% CI 6% to 67%); its loss on the 94-fraud test set is consistent with chance.
+- The model's probabilities were already close to calibrated, and Platt or isotonic calibration did not improve alert decisions. On a larger out-of-fold sample (220,530 transactions, 379 frauds), flagging a transaction when probability × amount ≥ review cost cut cost by a further 33% against the 0.5 threshold (95% CI 9% to 54%); its loss on the 94-fraud test set is consistent with chance.
 - If a new model is meant to replace a legacy rule that blocks 58.6% of fraud, judging it only on approved transactions understates its recall by 15 percentage points (74% vs. a true 89%).
 - Checking a random 5% of blocked transactions and weighting them by 1/0.05 brings that bias down to 0.3 points. Retraining on approved transactions alone lowers PR-AUC by 3.9 points.
 
@@ -65,12 +65,14 @@ The amount-aware rule is only cost-optimal if `p` is a true probability, so the 
 3. The test-set loss is a small-sample effect. At review cost 5, the amount-aware rule dropped 28 alerts on tiny transactions (26 frauds worth 27 in total) and added 56 alerts on larger ones (median amount 2,040). The model expected those 56 to contain about 1.7 frauds worth about 1,515; they contained none, which happens about 18% of the time under a Poisson approximation.
 4. On a larger sample the ranking reverses. On the out-of-fold scores of train + validation (220,530 transactions, 379 frauds), the amount-aware rule with raw probabilities beats the default 0.5 threshold at every review cost tested:
 
-| Review cost | Default 0.5 | Amount-aware rule | Difference (95% CI) |
-|---|---|---|---|
-| 1 | 14,974 | 5,765 | −61.5% (−9,209; −15,756 to −3,762) |
-| 5 | 16,214 | 10,905 | −32.7% (−5,309; −10,862 to −1,034) |
-| 10 | 17,764 | 11,829 | −33.4% (−5,935; −11,527 to −1,627) |
-| 50 | 30,164 | 20,122 | −33.3% (−10,042; −13,112 to −7,620) |
+| Review cost | Default 0.5 | Amount-aware rule | Relative change (95% CI) | Absolute difference (95% CI) |
+|---|---|---|---|---|
+| 1 | 14,974 | 5,765 | −61.5% (−78.6% to −37.9%) | −9,209 (−15,756 to −3,762) |
+| 5 | 16,214 | 10,905 | −32.7% (−53.9% to −9.3%) | −5,309 (−10,862 to −1,034) |
+| 10 | 17,764 | 11,829 | −33.4% (−52.8% to −12.7%) | −5,935 (−11,527 to −1,627) |
+| 50 | 30,164 | 20,122 | −33.3% (−43.1% to −25.3%) | −10,042 (−13,112 to −7,620) |
+
+Both intervals come from 1,000–2,000 bootstrap resamples of transactions. The relative interval recomputes both policies' costs on every resample and takes their ratio, because the two costs move together when a large fraud is drawn or left out; dividing the absolute interval by the fixed default cost would give a wrong, wider range.
 
 The rule has no parameter tuned on data, so this check cannot overfit a threshold. One caveat: the number of trees was chosen on the validation set, which is part of this sample. The practical conclusion is that the amount-aware rule is the better default policy, and that a test set with 94 frauds is too small to rank alert policies whose costs differ by a few hundred units.
 

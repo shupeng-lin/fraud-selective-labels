@@ -108,6 +108,24 @@ def cost_diff_ci(y, amount, flags, ref, rc, n_boot=1000, seed=SEED):
     return float(d.sum()), float(lo), float(hi)
 
 
+def cost_ratio_ci(y, amount, flags, ref, rc, n_boot=2000, seed=SEED):
+    """Percentile bootstrap CI for the relative change cost(flags) / cost(ref) - 1.
+
+    Numerator and denominator are recomputed on every resample, so the interval
+    reflects that both costs move together when a large fraud is drawn or left out.
+    """
+    y = np.asarray(y).astype(bool)
+    per = lambda f: rc * f + amount * (y & ~f)
+    a, b = per(flags), per(ref)
+    rng = np.random.default_rng(seed)
+    boots = []
+    for _ in range(n_boot):
+        k = rng.integers(0, len(a), len(a))
+        boots.append(a[k].sum() / b[k].sum() - 1)
+    lo, hi = np.quantile(boots, [0.025, 0.975])
+    return float(a.sum() / b.sum() - 1), float(lo), float(hi)
+
+
 def main():
     df = load_data(str(ROOT / "data")).drop_duplicates().reset_index(drop=True)
     df["log_amount"] = np.log1p(df["Amount"])
@@ -178,11 +196,12 @@ def main():
         d_flags, a_flags = oof >= 0.5, oof * amt_all >= rc
         r_d, r_a = alert_costs(y_all, amt_all, d_flags, rc), alert_costs(y_all, amt_all, a_flags, rc)
         d, lo, hi = cost_diff_ci(y_all, amt_all, a_flags, d_flags, rc)
+        pct, plo, phi = cost_ratio_ci(y_all, amt_all, a_flags, d_flags, rc)
         oof_costs[rc] = {"default": r_d, "amount_aware": r_a, "diff": d, "ci": [lo, hi],
-                         "pct_change": d / r_d["total_cost"]}
+                         "pct_change": pct, "pct_change_ci": [plo, phi]}
         print(f"OOF rc={rc}: default {r_d['total_cost']:,.0f} ({r_d['alerts']} alerts), amount-aware "
               f"{r_a['total_cost']:,.0f} ({r_a['alerts']} alerts), diff {d:+,.0f} [{lo:+,.0f}, {hi:+,.0f}], "
-              f"{d / r_d['total_cost']:+.1%}")
+              f"{pct:+.1%} [{plo:+.1%}, {phi:+.1%}]")
 
     # Why the amount-aware rule lost on test at review cost 5.
     only_a = (s_te * amt_te >= 5) & ~default_flags
