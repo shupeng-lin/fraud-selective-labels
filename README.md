@@ -187,4 +187,4 @@ python scripts/feedback_loop_bootstrap.py
 
 ## Author
 
-Shupeng (Jesse) Lin, BBA in Digital Finance and Investment, The Hong Kong Polytechnic University. Code was developed with AI assistance; the analysis choices and conclusions are my own.
+Shupeng (Jesse) Lin, BBA in Digital Finance and Investment, The Hong Kong Polytechnic University. I designed the experiments and interpreted the results; AI tools helped write and refactor the code and tests.
