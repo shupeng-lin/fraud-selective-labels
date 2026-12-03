@@ -1,7 +1,7 @@
-# Versions used for the saved run (Python 3.13). Newer versions should also work,
-# but results may shift slightly.
-numpy==2.5.3
-pandas==3.0.5
+# Versions used for the saved runs (Python 3.12; also tested on Python 3.13).
+# Newer versions should also work, though results may shift slightly.
+numpy==2.5.5
+pandas==3.1.2
 scikit-learn==1.9.1
 lightgbm==4.7.0
 shap==0.54.1

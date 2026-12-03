@@ -169,3 +169,55 @@ def test_plots_render_cleanly(tmp_path):
     for p in (p1, p2, p3):
         assert p.exists() and p.stat().st_size > 10_000
 
+
+def test_naive_bias_matches_exact_decomposition_identity():
+    rng = np.random.default_rng(19)
+    n, f_total = 5_000, 100
+    y = np.zeros(n, dtype=bool)
+    y[:f_total] = True
+    rng.shuffle(y)
+    s_leg = rng.normal(0, 1, n) + np.where(y, 2.0, 0.0)
+    s_new = rng.normal(0, 1, n) + np.where(y, 3.0, 0.0)
+
+    res = evaluate_naive_bias(y, s_leg, s_new, b=0.05, flag_frac=0.05, n_boot=100, seed=19)
+    expected_bias = -res["legacy_catch_rate"] * (res["r_on_blocked"] - res["r_on_approved"])
+    assert np.isclose(res["bias_r"], expected_bias, atol=1e-12)
+
+
+def test_ipw_point_estimates_handles_zero_explored_frauds():
+    r_hat, p_hat, l_hat = ipw_point_estimates(
+        app_y=20,
+        app_yf=15,
+        app_miss_amt=420.0,
+        m_flag=100,
+        k_f=0.0,
+        k_yf=0.0,
+        k_miss_amt=0.0,
+        eps=0.05,
+    )
+    assert np.isclose(r_hat, 15 / 20, atol=1e-12)
+    assert np.isclose(p_hat, 15 / 100, atol=1e-12)
+    assert np.isclose(l_hat, 420.0, atol=1e-12)
+
+
+def test_dual_channel_cost_ratio_is_invariant_to_epsilon():
+    fake_ipw = {
+        "m_blocked": 2_000,
+        "blocked_fraud_amount_total": 20_000.0,
+        "by_eps": [
+            {"eps": 0.02, "r_ipw_sd": 0.04, "p_ht_sd": 0.01},
+            {"eps": 0.05, "r_ipw_sd": 0.025, "p_ht_sd": 0.006},
+            {"eps": 0.10, "r_ipw_sd": 0.018, "p_ht_sd": 0.004},
+        ],
+    }
+    costs = evaluate_dual_channel_costs(fake_ipw, review_costs=(5.0, 10.0, 25.0))
+    assert np.isclose(costs["c_r_star"], 10.0, atol=1e-12)
+    for row in costs["by_eps"]:
+        ch_a = row["channel_a_release_daily"]
+        assert np.isclose(row["channel_b_review_daily"]["c_r=5"] / ch_a, 0.5, atol=1e-12)
+        assert np.isclose(row["channel_b_review_daily"]["c_r=10"] / ch_a, 1.0, atol=1e-12)
+        assert np.isclose(row["channel_b_review_daily"]["c_r=25"] / ch_a, 2.5, atol=1e-12)
+        assert row["cheaper_channel_by_cr"]["c_r=5"] == "Channel B (Review)"
+        assert row["cheaper_channel_by_cr"]["c_r=25"] == "Channel A (Release)"
+
+
