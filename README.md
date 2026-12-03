@@ -2,6 +2,8 @@
 
 Only 0.17% of the 275,663 de-duplicated transactions in this dataset are fraudulent. The project asks two questions a fraud team faces: which model and alert policy to use when frauds are this rare, and how to evaluate a new model fairly when an existing rule blocks transactions whose true labels are then never observed.
 
+Why this dataset. The selective-labels question cannot be studied on real production data, because the labels of blocked transactions are exactly what is missing. This public dataset has a known label for every transaction, so a legacy blocking rule can be simulated and the true recall compared with what an approved-only evaluation would report. The goal is to test the evaluation method, not to build production features: the inputs are anonymised principal components (`V1` to `V28`), the data covers two days, and the "legacy rule" is a simple proxy built on a few of those components.
+
 Key results:
 
 - LightGBM raised test PR-AUC from 0.70 (logistic regression) to 0.82; the paired bootstrap 95% CI for the gain is 0.06 to 0.20.
