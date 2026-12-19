@@ -35,95 +35,25 @@ from pathlib import Path
 
 import lightgbm as lgb
 import matplotlib
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.isotonic import IsotonicRegression
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 warnings.filterwarnings("ignore", message=".*'eval_set' is deprecated.*")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "src"))
+from calibration_utils import (EPS, SEED, Isotonic, Platt, band_table, cost_diff_ci,  # noqa: E402
+                               cost_ratio_ci, ece, plot_calibration)
 from fraud_utils import alert_costs, load_data  # noqa: E402
 
-SEED = 42
-EPS = 1e-6
 FEATURES = [f"V{i}" for i in range(1, 29)] + ["log_amount"]
 GBM_PARAMS = dict(learning_rate=0.02, num_leaves=15, min_child_samples=50,
                   subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0,
                   random_state=SEED, deterministic=True, force_row_wise=True, verbose=-1)
 REVIEW_COSTS = [1, 2, 5, 10, 25, 50]
-
-
-def logit(p):
-    p = np.clip(p, EPS, 1 - EPS)
-    return np.log(p / (1 - p))
-
-
-class Platt:
-    def fit(self, s, y):
-        self.m = LogisticRegression(C=1e6, max_iter=1000).fit(logit(s).reshape(-1, 1), y)
-        return self
-
-    def predict(self, s):
-        return self.m.predict_proba(logit(s).reshape(-1, 1))[:, 1]
-
-
-class Isotonic:
-    def fit(self, s, y):
-        self.m = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(s, y)
-        return self
-
-    def predict(self, s):
-        return self.m.predict(s)
-
-
-def ece(y, p, bins=(0, 1e-3, 1e-2, 0.1, 0.5, 0.9, 1.0)):
-    """Expected calibration error over fixed score bands (weighted by band size)."""
-    y, p = np.asarray(y), np.asarray(p)
-    idx = np.digitize(p, bins[1:-1], right=True)
-    total = 0.0
-    for b in np.unique(idx):
-        m = idx == b
-        total += m.sum() * abs(p[m].mean() - y[m].mean())
-    return total / len(y)
-
-
-def band_table(y, p, bins=(0, 1e-3, 1e-2, 0.1, 0.5, 0.9, 1.0)):
-    cut = pd.cut(p, bins, include_lowest=True)
-    return (pd.DataFrame({"p": p, "y": np.asarray(y)}).groupby(cut, observed=True)
-            .agg(n=("y", "size"), frauds=("y", "sum"), mean_p=("p", "mean"), fraud_rate=("y", "mean")))
-
-
-def cost_diff_ci(y, amount, flags, ref, rc, n_boot=1000, seed=SEED):
-    y = np.asarray(y).astype(bool)
-    per = lambda f: rc * f + amount * (y & ~f)
-    d = per(flags) - per(ref)
-    rng = np.random.default_rng(seed)
-    boots = [d[rng.integers(0, len(d), len(d))].sum() for _ in range(n_boot)]
-    lo, hi = np.quantile(boots, [0.025, 0.975])
-    return float(d.sum()), float(lo), float(hi)
-
-
-def cost_ratio_ci(y, amount, flags, ref, rc, n_boot=2000, seed=SEED):
-    """Percentile bootstrap CI for the relative change cost(flags) / cost(ref) - 1.
-
-    Numerator and denominator are recomputed on every resample, so the interval
-    reflects that both costs move together when a large fraud is drawn or left out.
-    """
-    y = np.asarray(y).astype(bool)
-    per = lambda f: rc * f + amount * (y & ~f)
-    a, b = per(flags), per(ref)
-    rng = np.random.default_rng(seed)
-    boots = []
-    for _ in range(n_boot):
-        k = rng.integers(0, len(a), len(a))
-        boots.append(a[k].sum() / b[k].sum() - 1)
-    lo, hi = np.quantile(boots, [0.025, 0.975])
-    return float(a.sum() / b.sum() - 1), float(lo), float(hi)
 
 
 def main():
@@ -213,18 +143,9 @@ def main():
                 "dropped_frauds_value": float(amt_te[only_d & (yte == 1)].sum())}
     print("test gap at review cost 5:", test_gap)
 
-    # Reliability plot (test set).
-    fig, ax = plt.subplots(figsize=(5.5, 4.5))
-    for name in ["Uncalibrated", "Platt (crossfit)", "Isotonic (crossfit)"]:
-        b = bands[name]
-        ax.plot(b["mean_p"].clip(1e-5), b["fraud_rate"].clip(1e-5), marker="o", label=name)
-    ax.plot([1e-5, 1], [1e-5, 1], ls="--", color="grey", label="perfect calibration")
-    ax.set(xscale="log", yscale="log", xlabel="mean predicted probability (score band)",
-           ylabel="observed fraud rate", title="Reliability on the test set")
-    ax.legend(fontsize=8)
-    fig.tight_layout()
-    (ROOT / "reports/figures").mkdir(parents=True, exist_ok=True)
-    fig.savefig(ROOT / "reports/figures/calibration_reliability.png", dpi=110)
+    # Reliability plot (test set) and out-of-fold cost change.
+    plot_calibration({k: bands[k] for k in ["Uncalibrated", "Platt (crossfit)", "Isotonic (crossfit)"]},
+                     oof_costs, ROOT / "reports/figures/calibration_reliability.png")
 
     out = {"reproduction_check": check, "test_metrics": metrics.round(6).to_dict(orient="index"),
            "score_bands": {k: [dict(band=str(ix), **{c: float(v.loc[ix, c]) for c in v.columns})

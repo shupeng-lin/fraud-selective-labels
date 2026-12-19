@@ -60,7 +60,7 @@ The amount-aware rule is only cost-optimal if `p` is a true probability, so the 
 | Platt (out-of-fold fit) | 0.00049 | 0.00293 | 0.152% vs 0.170% | 0.824 |
 | Isotonic (out-of-fold fit) | 0.00048 | 0.00292 | 0.160% vs 0.170% | 0.803 |
 
-![Reliability on the test set](reports/figures/calibration_reliability.png)
+![Reliability on the test set and out-of-fold cost change](reports/figures/calibration_reliability.png)
 
 1. The raw scores are close to calibrated. They understate risk in the middle of the range (score band 0.1–0.5: mean prediction 0.26, observed 8 frauds in 20 transactions), and calibration lowers log loss by about 2%. Isotonic regression lowers PR-AUC because it turns scores into steps with ties.
 2. Calibration did not rescue the amount-aware rule on the test set. At review cost 5 it raised the rule's cost from 3,249 to between 3,349 and 3,449, still above the 3,082 of the default threshold.
@@ -143,7 +143,7 @@ Exploring blocked transactions can be done by releasing them at random (extra fr
 
 ### Retraining without exploration
 
-Without exploration, the next model can only be trained on approved transactions. To test this without leakage, each training fold refits the legacy rule internally, drops the transactions it blocks, and retrains LightGBM on the rest. Bootstrap CIs come from [`scripts/feedback_loop_bootstrap.py`](scripts/feedback_loop_bootstrap.py) (300 resamples, model scores held fixed, so retraining variance is not included).
+Without exploration, the next model can only be trained on approved transactions. To test this without leakage, each training fold refits the legacy rule internally, drops the transactions it blocks, and retrains LightGBM on the rest. Bootstrap CIs come from [`scripts/feedback_loop_bootstrap.py`](scripts/feedback_loop_bootstrap.py) (300 resamples, model scores held fixed, so retraining variance is not included); results in [`results/feedback_loop_bootstrap.json`](results/feedback_loop_bootstrap.json).
 
 | Metric | Full-data model | Approved-only model | Difference (95% CI) |
 |---|---:|---:|---:|
@@ -202,6 +202,7 @@ python scripts/calibration.py
 │   ├── fraud_detection.ipynb                classification, cost policies, and SHAP
 │   └── selective_labels_evaluation.ipynb    selective-label bias, IPW, costs, and retraining
 ├── src/
+│   ├── calibration_utils.py                 calibrators, calibration metrics, cost-ratio bootstrap, figure
 │   ├── fraud_utils.py                       data loading, cost model, bootstrap helpers
 │   ├── selective_labels.py                  cross-fitting, IPW, coverage, cost, and retraining helpers
 │   └── selective_labels_plots.py            plotting helpers for the selective-labels notebook
@@ -209,14 +210,17 @@ python scripts/calibration.py
 │   ├── calibration.py                       calibration check and out-of-fold alert-policy comparison
 │   └── feedback_loop_bootstrap.py           paired bootstrap CIs for approved-only retraining deltas
 ├── tests/
+│   ├── test_calibration_utils.py            unit tests for calibrators, ECE and cost bootstraps
 │   ├── test_fraud_utils.py                  unit tests for cost and bootstrap helpers
 │   └── test_selective_labels.py             unit tests for IPW estimators and plots
 ├── reports/figures/                         figures used in this README
 ├── results/
 │   ├── metrics.json                         summary numbers from fraud_detection.ipynb
 │   ├── selective_labels_metrics.json        summary numbers from selective_labels_evaluation.ipynb
-│   └── calibration_metrics.json             summary numbers from scripts/calibration.py
+│   ├── calibration_metrics.json             summary numbers from scripts/calibration.py
+│   └── feedback_loop_bootstrap.json         retraining CIs from scripts/feedback_loop_bootstrap.py
 ├── LICENSE
+├── pyproject.toml                           pytest settings
 └── requirements.txt
 ```
 

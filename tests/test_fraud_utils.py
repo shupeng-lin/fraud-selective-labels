@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import numpy as np
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
-from fraud_utils import alert_costs, best_threshold, bootstrap_ci, paired_bootstrap_ci  # noqa: E402
+from fraud_utils import alert_costs, best_threshold, bootstrap_ci, paired_bootstrap_ci
 
 
 def test_alert_costs_counts_each_outcome():

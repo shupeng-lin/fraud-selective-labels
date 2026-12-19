@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import numpy as np
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
-from selective_labels import (  # noqa: E402
+from selective_labels import (
     build_shared_cv_splits,
     evaluate_dual_channel_costs,
     evaluate_ipw_and_coverage,

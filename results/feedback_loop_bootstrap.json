@@ -1,0 +1,35 @@
+{
+  "description": "approved-only minus full-data model; paired bootstrap over evaluation rows (frauds and non-frauds resampled separately), model scores held fixed",
+  "n_boot": 300,
+  "review_cost": 5,
+  "delta": {
+    "oof_pr_auc": {
+      "point": -0.039398441930151296,
+      "ci_95": [
+        -0.05400925738296179,
+        -0.022724539306669365
+      ]
+    },
+    "recall_top_0_15pct": {
+      "point": -0.04228329809725162,
+      "ci_95": [
+        -0.0687632135306554,
+        -0.02114164904862581
+      ]
+    },
+    "false_alarms_p_ge_0_5": {
+      "point": 31.0,
+      "ci_95": [
+        21.0,
+        41.52499999999998
+      ]
+    },
+    "total_cost_p_ge_0_5": {
+      "point": 1343.0699999999997,
+      "ci_95": [
+        3.5532500000005287,
+        3361.826250000003
+      ]
+    }
+  }
+}
