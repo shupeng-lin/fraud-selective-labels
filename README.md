@@ -1,5 +1,7 @@
 # Credit Card Fraud Detection under Extreme Class Imbalance & Selective Labels
 
+[![Tests](https://github.com/shupeng-lin/fraud-selective-labels/actions/workflows/tests.yml/badge.svg)](https://github.com/shupeng-lin/fraud-selective-labels/actions/workflows/tests.yml)
+
 Only 0.17% of the 275,663 de-duplicated transactions in this dataset are fraudulent. The project asks two questions a fraud team faces: which model and alert policy to use when frauds are this rare, and how to evaluate a new model fairly when an existing rule blocks transactions whose true labels are then never observed.
 
 Why this dataset. The selective-labels question cannot be studied on real production data, because the labels of blocked transactions are exactly what is missing. This public dataset has a known label for every transaction, so a legacy blocking rule can be simulated and the true recall compared with what an approved-only evaluation would report. The goal is to test the evaluation method, not to build production features: the inputs are anonymised principal components (`V1` to `V28`), the data covers two days, and the "legacy rule" is a simple proxy built on a few of those components.
@@ -146,7 +148,7 @@ Without exploration, the next model can only be trained on approved transactions
 | Metric | Full-data model | Approved-only model | Difference (95% CI) |
 |---|---:|---:|---:|
 | Out-of-fold PR-AUC | 0.845 | 0.805 | −3.9 pp (−5.4 to −2.3) |
-| Recall at top 0.15% (413 alerts) | 0.806 | 0.763 | −4.2 pp (−6.9 to −2.1) |
+| Recall at top 0.15% (413 alerts) | 0.805 | 0.763 | −4.2 pp (−6.9 to −2.1) |
 | False alarms at p ≥ 0.5 | 20 | 51 | +31 (+21 to +42) |
 
 Ranking quality and false alarms get worse. The two-day cost at p ≥ 0.5 rises by 1,343, but its CI (+4 to +3,362) almost touches zero, so it is not a firm result. At the wide 1% alert budget the difference disappears, because extreme blocked frauds still land in the top 1%.
@@ -170,7 +172,6 @@ When a new model is meant to replace a blocking rule, evaluating it only on appr
 - Use the Kaggle copy of the dataset, which includes `Time`, and split chronologically (train on earlier transactions, test on later ones).
 - Concentrate exploration near the legacy decision boundary (stratified propensities) and test doubly robust estimators alongside IPW.
 - Try `scale_pos_weight` in LightGBM, or resampling (for example SMOTE inside the training folds only), and compare PR-AUC with the unweighted model.
-- Calibrate the scores (isotonic or Platt scaling) before applying the amount-aware rule.
 
 ## How to run
 
@@ -186,11 +187,12 @@ jupyter lab notebooks/selective_labels_evaluation.ipynb
 
 Run all cells in either notebook. The first run downloads about 70 MB from OpenML into `data/` (not stored in the repository); later runs read from the local cache. Figures are written to `reports/figures/` and summary metrics to `results/metrics.json` and `results/selective_labels_metrics.json`.
 
-Unit tests and retraining bootstrap check:
+Unit tests, the retraining bootstrap check and the calibration check:
 
 ```bash
 pytest tests
 python scripts/feedback_loop_bootstrap.py
+python scripts/calibration.py
 ```
 
 ## Project structure
@@ -204,6 +206,7 @@ python scripts/feedback_loop_bootstrap.py
 │   ├── selective_labels.py                  cross-fitting, IPW, coverage, cost, and retraining helpers
 │   └── selective_labels_plots.py            plotting helpers for the selective-labels notebook
 ├── scripts/
+│   ├── calibration.py                       calibration check and out-of-fold alert-policy comparison
 │   └── feedback_loop_bootstrap.py           paired bootstrap CIs for approved-only retraining deltas
 ├── tests/
 │   ├── test_fraud_utils.py                  unit tests for cost and bootstrap helpers
@@ -211,7 +214,8 @@ python scripts/feedback_loop_bootstrap.py
 ├── reports/figures/                         figures used in this README
 ├── results/
 │   ├── metrics.json                         summary numbers from fraud_detection.ipynb
-│   └── selective_labels_metrics.json        summary numbers from selective_labels_evaluation.ipynb
+│   ├── selective_labels_metrics.json        summary numbers from selective_labels_evaluation.ipynb
+│   └── calibration_metrics.json             summary numbers from scripts/calibration.py
 ├── LICENSE
 └── requirements.txt
 ```
